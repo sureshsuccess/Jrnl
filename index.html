@@ -126,6 +126,8 @@ input,select,textarea{font:inherit;color:inherit}
 .btn.primary:hover{filter:brightness(1.08)}
 .btn.danger{color:var(--red);border-color:color-mix(in srgb,var(--red) 45%,transparent)}
 .btn.danger:hover{background:color-mix(in srgb,var(--red) 12%,transparent);border-color:var(--red)}
+.drop.hasbtn{position:relative;cursor:default;padding:1.1rem 7rem}@media(max-width:700px){.drop.hasbtn{padding:2.8rem 1rem 1.1rem}}
+.btn.ocr{border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
 .btn.sm{height:2rem;padding:0 .75rem;font-size:.85rem}
 .btn.ghost{background:transparent}
 .btn:disabled{opacity:.5;cursor:default}
@@ -565,7 +567,7 @@ function normalize(raw){
     return{...t,id:String(t.id||uid('tr')),date:normDate(t.date||t.tradeDate||t.day),accountId:String(t.accountId||(accounts[0]&&accounts[0].id)||''),
       symbol:String(t.symbol||t.instrument||'MNQ').toUpperCase(),side:/short|sell/i.test(String(t.side||''))?'Short':'Long',qty:Math.max(1,parseInt(t.qty??t.contracts,10)||1),
       pnl:num(t.pnl??t.netPnl??t.profit),setup:String(t.setup||'EP'),session:String(t.session||'NY AM'),time:String(t.time||''),
-      notes:String(t.notes||''),why:String(t.why||''),takeaway:String(t.takeaway||''),risk:num(t.risk),rr:num(t.rr),screenshots:sh};});
+      notes:String(t.notes||''),why:String(t.why||''),takeaway:String(t.takeaway||''),risk:num(t.risk),rr:num(t.rr),entry:num(t.entry),sl:num(t.sl),tp:num(t.tp),screenshots:sh};});
   const payouts=(Array.isArray(root.payouts)?root.payouts:[]).map(p=>({...p,id:String(p.id||uid('pay')),date:normDate(p.date),accountId:String(p.accountId||(accounts[0]&&accounts[0].id)||''),
     type:/fee|reset|eval/i.test(String(p.type||''))?'Fee':'Payout',amount:Math.abs(num(p.amount))}));
   const s=root.settings&&typeof root.settings==='object'?root.settings:{};
@@ -1238,7 +1240,7 @@ function openDay(date){
 async function openView(id){
   const t=state.trades.find(x=>x.id===id);if(!t)return;
   const ac=getAcc(t.accountId),sh=shotsOf(t);
-  const stats=[['Account',ac?ac.name:'—'],['Symbol',t.symbol],['Side',t.side],['Contracts',t.qty],['Setup',t.setup],['Session',t.session],['Time',t.time||'—'],['Risk',num(t.risk)>0?plain(t.risk,2):'—'],['Planned RR',num(t.rr)>0?'1:'+t.rr:'—'],['Realized R',num(t.risk)>0?(t.pnl/t.risk).toFixed(2)+'R':'—']];
+  const stats=[['Account',ac?ac.name:'—'],['Symbol',t.symbol],['Side',t.side],['Contracts',t.qty],...(num(t.entry)>0?[['Entry',t.entry]]:[]),...(num(t.sl)>0?[['Stop loss',t.sl]]:[]),...(num(t.tp)>0?[['Take profit',t.tp]]:[]),['Setup',t.setup],['Session',t.session],['Time',t.time||'—'],['Risk',num(t.risk)>0?plain(t.risk,2):'—'],['Planned RR',num(t.rr)>0?'1:'+t.rr:'—'],['Realized R',num(t.risk)>0?(t.pnl/t.risk).toFixed(2)+'R':'—']];
   if(t.pnl>0&&ac&&(ac.stage==='Funded'||ac.stage==='Live'))stats.push(['After 90% split',money(t.pnl*.9)]);
   const nb=(l,v,e)=>`<div><div class="lbl">${l}</div><div class="note ${v?'':'empty-n'}">${v?esc(v):e}</div></div>`;
   const d=dialog(`${esc(niceDate(t.date,{weekday:'long',month:'long',day:'numeric',year:'numeric'}))} <span class="num ${cls(t.pnl)}" style="margin-left:.8rem">${money(t.pnl)}</span>`,
@@ -1386,11 +1388,14 @@ function openTrade(opts={}){
   const html=`<form id="tf" class="dlg-body" style="padding:0;gap:1rem" autocomplete="off">
     <div class="grid3"><div class="field"><label>Account</label><select id="f_acc">${accOpts}</select></div><div class="field"><label>Date</label><input type="date" id="f_date" value="${date}" required></div><div class="field"><label>Time (New York)</label><input type="time" id="f_time" value="${esc(t.time||'')}"></div></div>
     <div class="grid4"><div class="field"><label>Symbol</label><input id="f_sym" value="${esc(t.symbol)}" required></div><div class="field"><label>Side</label><select id="f_side"><option ${t.side==='Long'?'selected':''}>Long</option><option ${t.side==='Short'?'selected':''}>Short</option></select></div><div class="field"><label>Contracts</label><input type="number" id="f_qty" min="1" value="${t.qty}" required></div><div class="field"><label>Net P&amp;L ($)</label><input type="number" id="f_pnl" step="0.01" value="${t.pnl}" placeholder="200 or -100" required></div></div>
-    <div class="grid4"><div class="field"><label>Setup / entry model</label><input id="f_setup" list="setups" value="${esc(t.setup)}" required><datalist id="setups">${setups.map(s=>`<option value="${esc(s)}">`).join('')}</datalist></div><div class="field"><label>Session <span class="muted" style="font-weight:400">· auto from time</span></label><select id="f_sess">${sessions.map(s=>`<option ${s===t.session?'selected':''}>${s}</option>`).join('')}</select></div><div class="field"><label>Risk ($) <span class="muted" style="font-weight:400">· optional</span></label><input type="number" id="f_risk" min="0" step="any" value="${num(t.risk)>0?t.risk:''}" placeholder="e.g. 150"></div><div class="field"><label>Risk : Reward (1 : R)</label><input type="number" id="f_rr" min="0" step="0.1" list="rrPresets" value="${num(t.rr)>0?t.rr:''}" placeholder="e.g. 2"><datalist id="rrPresets"><option value="1"><option value="1.5"><option value="2"><option value="2.5"><option value="3"><option value="4"><option value="5"></datalist></div></div>
+    <div class="grid4"><div class="field"><label>Setup / entry model</label><input id="f_setup" list="setups" value="${esc(t.setup)}" required><datalist id="setups">${setups.map(s=>`<option value="${esc(s)}">`).join('')}</datalist></div><div class="field"><label>Session <span class="muted" style="font-weight:400">· auto from time</span></label><select id="f_sess">${sessions.map(s=>`<option ${s===t.session?'selected':''}>${s}</option>`).join('')}</select></div><div class="field"><label>Risk ($) <span class="muted" style="font-weight:400">· optional</span></label><input type="number" id="f_risk" min="0" step="any" value="${num(t.risk)>0?t.risk:''}" placeholder="e.g. 150"></div><div class="field"><label>Risk : Reward (1 : R)</label><input type="number" id="f_rr" min="0" step="any" list="rrPresets" value="${num(t.rr)>0?t.rr:''}" placeholder="e.g. 2"><datalist id="rrPresets"><option value="1"><option value="1.5"><option value="2"><option value="2.5"><option value="3"><option value="4"><option value="5"></datalist></div></div>
+    <div class="grid3"><div class="field"><label>Entry price <span class="muted" style="font-weight:400">· optional</span></label><input type="number" id="f_entry" step="any" value="${num(t.entry)>0?t.entry:''}" placeholder="e.g. 21345.25"></div><div class="field"><label>Stop loss</label><input type="number" id="f_sl" step="any" value="${num(t.sl)>0?t.sl:''}"></div><div class="field"><label>Take profit</label><input type="number" id="f_tp" step="any" value="${num(t.tp)>0?t.tp:''}"></div></div>
+    <div class="muted" id="lvNote" style="font-size:.88rem"></div>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center"><span class="muted" style="font-size:.88rem">Result:</span><button type="button" class="btn sm" id="hitTP" aria-pressed="false">TP hit (profit)</button><button type="button" class="btn sm" id="hitSL" aria-pressed="false">SL hit (loss)</button><label class="muted" style="font-size:.88rem">Fee per contract, round trip ($) <input type="number" class="inp" id="f_fee" min="0" step="any" style="width:6rem"></label><span class="muted" id="hitNote" style="font-size:.88rem"></span></div>
     <div id="copyWrap"></div>
     <div class="field"><label>The why <span class="muted" style="font-weight:400">· before / at entry</span></label><textarea id="f_why" rows="2" placeholder="I'm buying/selling because ___. The idea is wrong if ___.">${esc(t.why)}</textarea></div>
     <div class="field"><label>The takeaway <span class="muted" style="font-weight:400">· after exit</span></label><textarea id="f_take" rows="2" placeholder="One lesson on how I managed this trade: ___.">${esc(t.takeaway)}</textarea></div>
-    <div class="field"><label>Chart screenshots</label><div class="shots" id="shotGrid"></div><div class="drop" id="drop" tabindex="0">📋 Press <b>Ctrl+V</b> to paste a screenshot · paste again to add more<br><small>or drag &amp; drop / click to choose images</small></div><input type="file" id="f_file" accept="image/*" multiple hidden></div></form>`;
+    <div class="field"><div style="display:flex;justify-content:space-between;align-items:center;gap:.6rem;flex-wrap:wrap"><label>Chart screenshots</label><div style="display:flex;gap:.5rem;flex-wrap:wrap"><button type="button" class="btn sm ocr" id="ocrBtn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z"/></svg> Read Entry</button></div></div><div class="shots" id="shotGrid"></div><div class="drop hasbtn" id="drop" tabindex="0">📋 Press <b>Ctrl+V</b> to paste a screenshot · paste again to add more<br><small>or drag &amp; drop images here</small><button type="button" class="btn sm" id="pickBtn" title="Choose image files from this computer" style="position:absolute;top:.5rem;right:.5rem">📁 Open file</button></div><input type="file" id="f_file" accept="image/*" multiple hidden></div></form>`;
   let items=(editing?shotsOf(editing):[]).map(x=>({id:x.id,name:x.name,src:'',file:null}));
   let timeTouched=!!editing,dlgRef;
   const onPaste=e=>{const its=Array.from((e.clipboardData&&e.clipboardData.items)||[]).filter(i=>i.kind==='file'&&i.type.startsWith('image/'));if(!its.length)return;e.preventDefault();its.forEach(i=>addFile(i.getAsFile()));toast('Screenshot added ✓');};
@@ -1399,13 +1404,75 @@ function openTrade(opts={}){
   $('[data-close2]',d.el).onclick=d.close;
   const drawShots=()=>{$('#shotGrid',d.el).innerHTML=items.map((it,i)=>`<div class="shot"><img ${it.src?`src="${it.src}"`:''} data-i="${i}" alt="Screenshot ${i+1}"><button type="button" data-rm="${i}" title="Remove">×</button></div>`).join('');
     $$('#shotGrid img',d.el).forEach(im=>im.onclick=()=>openLightbox(im.src));$$('[data-rm]',d.el).forEach(b=>b.onclick=()=>{const it=items[+b.dataset.rm];if(it.file&&it.src)URL.revokeObjectURL(it.src);items.splice(+b.dataset.rm,1);drawShots();});};
-  const addFile=f=>{if(!f||!f.type||!f.type.startsWith('image/'))return;items.push({id:'',name:'',src:URL.createObjectURL(f),file:f});drawShots();};
+  const addFile=f=>{if(!f||!f.type||!f.type.startsWith('image/'))return;const src=URL.createObjectURL(f);items.push({id:'',name:'',src,file:f});drawShots();autoRead(src);};
   drawShots();items.forEach(it=>{if(it.id)shotSrc(it).then(s=>{if(s){it.src=s;drawShots();}});});
   const drop=$('#drop',d.el),fi=$('#f_file',d.el);
-  drop.onclick=()=>fi.click();fi.onchange=()=>{Array.from(fi.files).forEach(addFile);fi.value='';};
+  $('#pickBtn',d.el).onclick=()=>fi.click();fi.onchange=()=>{Array.from(fi.files).forEach(addFile);fi.value='';};
   ['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over');}));
   ['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over');}));
   drop.addEventListener('drop',e=>Array.from((e.dataTransfer&&e.dataTransfer.files)||[]).forEach(addFile));
+  // entry / SL / TP -> risk & RR, and the screenshot reader
+  let riskTouched=!!editing&&num(t.risk)>0,rrTouched=!!editing&&num(t.rr)>0;
+  $('#f_risk',d.el).addEventListener('input',()=>{riskTouched=true;});
+  $('#f_rr',d.el).addEventListener('input',()=>{rrTouched=true;});
+  const calcLevels=()=>{
+    const e=num($('#f_entry',d.el).value),s=num($('#f_sl',d.el).value),p=num($('#f_tp',d.el).value),q=Math.max(1,parseInt($('#f_qty',d.el).value,10)||1),pv=pointValue($('#f_sym',d.el).value),long=$('#f_side',d.el).value!=='Short',note=$('#lvNote',d.el);
+    let msg='';
+    if(e>0&&s>0&&e!==s){
+      const pts=Math.round(Math.abs(e-s)*100)/100,risk=Math.round(Math.abs(e-s)*pv*q*100)/100,rr=p>0?Math.round(Math.abs(p-e)/Math.abs(e-s)*100)/100:0;
+      if(!riskTouched&&pv)$('#f_risk',d.el).value=String(risk);
+      if(rr>0&&!rrTouched)$('#f_rr',d.el).value=String(rr);
+      msg=pts+' pts to stop'+(pv?' = $'+risk+' risk':'')+(rr>0?' · RR 1:'+rr:'');
+    }
+    if(e>0&&s>0&&((long&&s>=e)||(!long&&s<=e)))msg='⚠ Stop loss is on the wrong side of entry for a '+(long?'Long':'Short')+'.';
+    else if(e>0&&p>0&&((long&&p<=e)||(!long&&p>=e)))msg='⚠ Take profit is on the wrong side of entry for a '+(long?'Long':'Short')+'.';
+    note.textContent=msg;
+  };
+  ['f_entry','f_sl','f_tp','f_qty','f_sym','f_side'].forEach(id=>{const el=$('#'+id,d.el);el.addEventListener('input',calcLevels);el.addEventListener('change',calcLevels);});
+  calcLevels();
+  const applyRead=v=>{
+    const set=(id,val)=>{if(val>0){const el=$('#'+id,d.el);el.value=String(val);el.dispatchEvent(new Event('input',{bubbles:true}));}};
+    if(v.entry>0&&v.sl>0&&v.tp>0){const side=v.sl<v.entry&&v.tp>v.entry?'Long':v.sl>v.entry&&v.tp<v.entry?'Short':'';if(side){const el=$('#f_side',d.el);el.value=side;el.dispatchEvent(new Event('change',{bubbles:true}));}}
+    set('f_entry',v.entry);set('f_sl',v.sl);set('f_tp',v.tp);set('f_qty',v.qty);
+  };
+  $('#ocrBtn',d.el).onclick=()=>openOCRReader(items,()=>$('#f_side',d.el).value,applyRead);
+  // read the colour tags as soon as a screenshot is added (only while the price boxes are empty)
+  const autoRead=async src=>{
+    const empty=()=>['f_entry','f_sl','f_tp'].every(id=>$('#'+id,d.el).value==='');
+    if(!empty())return;
+    try{
+      const im=new Image();im.src=src;await im.decode();
+      const found=findTags(im,null);
+      let r=null;
+      if(found.entry.length&&found.tp.length&&found.sl.length){toast('Reading the price tags…');r=await ocrTags(await getOCRWorker(),im,null);}
+      if(!empty())return;
+      if(r){applyRead(r);toast((r.tp>r.entry?'Long':'Short')+' read from screenshot. Check the prices.');}
+      else toast('Need all 3 price tags: black, green and red. Check Side and prices.');
+    }catch(e){toast('Could not read automatically. Check Side, then use Read Entry.');}
+  };
+  // TP hit / SL hit -> P&L from the levels
+  let hit='';
+  const feeKey=()=>{const s=$('#f_sym',d.el).value.toUpperCase().replace(/[^A-Z0-9]/g,'');return'suresh_fee_'+(Object.keys(POINT_VALUE).sort((a,b)=>b.length-a.length).find(k=>s.startsWith(k))||s);};
+  const loadFee=()=>{const k=feeKey(),saved=LS.get(k);$('#f_fee',d.el).value=saved!==null?saved:(k==='suresh_fee_MNQ'?'1.82':'0');};
+  loadFee();$('#f_sym',d.el).addEventListener('input',loadFee);
+  const markHit=()=>{[['hitTP','TP'],['hitSL','SL']].forEach(([id,k])=>{const b=$('#'+id,d.el);b.classList.toggle('primary',hit===k);b.setAttribute('aria-pressed',String(hit===k));});if(!hit)$('#hitNote',d.el).textContent='';};
+  const applyHit=()=>{
+    if(!hit)return;
+    const val=id=>num($('#'+id,d.el).value),e=val('f_entry'),x=val(hit==='TP'?'f_tp':'f_sl'),pv=pointValue($('#f_sym',d.el).value),q=Math.max(1,parseInt($('#f_qty',d.el).value,10)||1),long=$('#f_side',d.el).value!=='Short';
+    const pts=Math.round((long?x-e:e-x)*100)/100;
+    const bad=!(e>0&&x>0)?'Fill Entry and '+(hit==='TP'?'Take profit':'Stop loss')+' first.':!pv?'Unknown symbol, so type the P&L yourself.':(hit==='TP'?pts<=0:pts>0)?'Check Side and prices: they do not match '+hit+' hit.':'';
+    const pnl=$('#f_pnl',d.el);
+    const gross=Math.round(pts*pv*q*100)/100,fees=Math.round(Math.max(0,num($('#f_fee',d.el).value))*q*100)/100;
+    const out=bad?'':String(Math.round((gross-fees)*100)/100);
+    const usd=n=>(n<0?'-$':'$')+Math.abs(n).toFixed(2);
+    pnl.value=out;pnlManual=!bad;
+    $$('[data-cp]',d.el).forEach(inp=>{if(touched[inp.dataset.cp]===undefined)inp.value=out;});
+    $('#hitNote',d.el).textContent=bad||pts+' pts × $'+pv+' × '+q+' = '+usd(gross)+', fees '+usd(fees)+', net '+usd(+out);
+  };
+  [['hitTP','TP'],['hitSL','SL']].forEach(([id,k])=>$('#'+id,d.el).onclick=()=>{hit=k;markHit();applyHit();});
+  ['f_entry','f_sl','f_tp','f_qty','f_sym','f_side'].forEach(id=>{const el=$('#'+id,d.el);el.addEventListener('input',applyHit);el.addEventListener('change',applyHit);});
+  $('#f_pnl',d.el).addEventListener('input',()=>{hit='';markHit();});
+  $('#f_fee',d.el).addEventListener('input',e=>{if(e.target.value!=='')LS.set(feeKey(),e.target.value);applyHit();});
   // session follows time
   $('#f_time',d.el).addEventListener('input',()=>{timeTouched=true;const s=sessionFromTime($('#f_time',d.el).value);if(s)$('#f_sess',d.el).value=s;});
   // copy to other accounts
@@ -1447,7 +1514,7 @@ function openTrade(opts={}){
       shots.push({id,name});
     }
     const base={accountId:v('f_acc'),date:dt,symbol:v('f_sym').trim().toUpperCase()||'MNQ',side:v('f_side'),qty:Math.max(1,parseInt(v('f_qty'),10)||1),pnl:num(v('f_pnl')),setup:v('f_setup').trim()||'EP',session:v('f_sess'),time:tm,
-      why:v('f_why').trim(),takeaway:v('f_take').trim(),risk:num(v('f_risk')),rr:num(v('f_rr'))};
+      why:v('f_why').trim(),takeaway:v('f_take').trim(),risk:num(v('f_risk')),rr:num(v('f_rr')),entry:num(v('f_entry')),sl:num(v('f_sl')),tp:num(v('f_tp'))};
     if(editing){
       const i=state.trades.findIndex(x=>x.id===editing.id);
       const oldIds=shotsOf(editing).map(x=>x.id).filter(Boolean);
@@ -1461,6 +1528,182 @@ function openTrade(opts={}){
     save();d.close();render();toast(editing?'Trade updated ✓':'Trade saved ✓');setTimeout(checkEvalPasses,200);
   };
 }
+/* =====================================================================
+   Screenshot reader: Tesseract.js (free OCR that runs inside the browser)
+   ===================================================================== */
+const POINT_VALUE={MNQ:2,NQ:20,MES:5,ES:50,MYM:.5,YM:5,M2K:5,RTY:50,MGC:10,GC:100,MCL:100,CL:1000};
+const pointValue=sym=>{const s=String(sym||'').toUpperCase().replace(/[^A-Z0-9]/g,'');const k=Object.keys(POINT_VALUE).sort((a,b)=>b.length-a.length).find(k=>s.startsWith(k));return k?POINT_VALUE[k]:0;};
+let _ocrLib=null,_ocrWorker=null,_ocrLog=()=>{};
+function loadOCRLib(){
+  if(window.Tesseract)return Promise.resolve();
+  if(_ocrLib)return _ocrLib;
+  _ocrLib=new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';s.onload=res;s.onerror=()=>{_ocrLib=null;rej(new Error('lib'));};document.head.appendChild(s);});
+  return _ocrLib;
+}
+async function getOCRWorker(){
+  if(_ocrWorker)return _ocrWorker;
+  await loadOCRLib();
+  const w=await window.Tesseract.createWorker('eng',1,{logger:m=>_ocrLog(m)});
+  await w.setParameters({tessedit_pageseg_mode:'11',preserve_interword_spaces:'1'});
+  _ocrWorker=w;return w;
+}
+/* grey-scale, stretch contrast, make text dark-on-light (what the reader likes), upscale small areas */
+function ocrCanvas(img,crop,opposite){
+  const sx=crop?crop.x:0,sy=crop?crop.y:0,sw=crop?crop.w:img.naturalWidth,sh=crop?crop.h:img.naturalHeight;
+  let k=Math.max(1,Math.min(3,1800/sw));if(sw*k>3400)k=3400/sw;
+  const c=document.createElement('canvas');c.width=Math.max(1,Math.round(sw*k));c.height=Math.max(1,Math.round(sh*k));
+  const x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';x.drawImage(img,sx,sy,sw,sh,0,0,c.width,c.height);
+  const id=x.getImageData(0,0,c.width,c.height),p=id.data;let sum=0,lo=255,hi=0;
+  for(let i=0;i<p.length;i+=4){const g=.299*p[i]+.587*p[i+1]+.114*p[i+2];p[i]=g;sum+=g;if(g<lo)lo=g;if(g>hi)hi=g;}
+  const dark=sum/(p.length/4)<128,flip=opposite?!dark:dark,span=Math.max(1,hi-lo);
+  for(let i=0;i<p.length;i+=4){let g=(p[i]-lo)/span*255;if(flip)g=255-g;p[i]=p[i+1]=p[i+2]=g;p[i+3]=255;}
+  x.putImageData(id,0,0);return c;
+}
+/* pull Entry / SL / TP / contracts out of the text the reader saw */
+function ocrParse(raw,side){
+  const text=String(raw||'').replace(/(\d),(?=\d{3}(?!\d))/g,'$1');
+  const P='(\\d{2,6}(?:\\.\\d{1,5})?)';
+  const grab=label=>{for(const gap of ['[^\\d\\n]{0,16}','[^\\d]{0,24}']){const m=new RegExp('(?:'+label+')'+gap+P,'i').exec(text);if(m)return parseFloat(m[1]);}return 0;};
+  let entry=grab('entry(?:\\s*price)?|avg\\.?\\s*(?:fill\\s*)?(?:price|px)?|average\\s*(?:fill\\s*)?(?:price)?|fill(?:ed)?\\s*(?:price)?|open\\s*price');
+  let sl=grab('stop\\s*loss|stoploss|stop(?:\\s*price)?|\\bsl\\b|s\\/l');
+  let tp=grab('take\\s*profit|takeprofit|target(?:\\s*price)?|profit\\s*target|\\btp\\b|t\\/p');
+  if(entry>0){const near=v=>v>0&&Math.abs(v-entry)/entry<=.1;if(!near(sl))sl=0;if(!near(tp))tp=0;}
+  let qty=0;
+  const qm=/(?:qty|quantity|contracts?|lots?|size)[^\d\n]{0,10}(\d{1,3})(?![\d.kK])/i.exec(text)||/(?:qty|quantity|contracts?|lots?|size)[^\d]{0,14}(\d{1,3})(?![\d.kK])/i.exec(text)
+    ||/\b(\d{1,3})\s*(?:x\s*)?(?:MNQ|MES|NQ|ES|MGC|MCL|MYM|M2K|RTY|YM|GC|CL)[A-Z]?\d?!?(?![A-Za-z])/i.exec(text)
+    ||/\b(?:buy|sell|bought|sold|long|short)\s*(\d{1,3})\b(?![.\d])/i.exec(text);
+  if(qm){const q=parseInt(qm[1],10);if(q>=1&&q<=200)qty=q;}
+  /* price-looking numbers (with decimals) that sit close together */
+  let cand=[...new Set((text.match(/\b\d{4,6}\.\d{1,2}\b/g)||[]).map(parseFloat))].sort((a,b)=>a-b);
+  if(cand.length){const med=cand[Math.floor(cand.length/2)];cand=cand.filter(v=>Math.abs(v-med)/med<=.05);}
+  let guessed=false;
+  const found=[entry,sl,tp].filter(v=>v>0);
+  if(cand.length===3){
+    if(!found.length){
+      const [lo,mid,hi]=cand;guessed=true;entry=mid;
+      if(side==='Short'){tp=lo;sl=hi;}else{sl=lo;tp=hi;}
+    }else if(found.length===2&&found.every(v=>cand.includes(v))){
+      const rest=cand.find(v=>!found.includes(v));guessed=true;
+      if(!entry)entry=rest;else if(!sl)sl=rest;else tp=rest;
+    }
+  }
+  return{entry,sl,tp,qty,guessed,cand,score:[entry,sl,tp,qty].filter(v=>v>0).length};
+}
+/* TradingView price tags: black = entry, green = target, red = stop (white text on colour) */
+function findTags(img,crop){
+  const sx=crop?Math.round(crop.x):0,sy=crop?Math.round(crop.y):0,W=crop?Math.round(crop.w):img.naturalWidth,H=crop?Math.round(crop.h):img.naturalHeight;
+  const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,sx,sy,W,H,0,0,W,H);
+  const p=x.getImageData(0,0,W,H).data,x0=crop?0:Math.floor(W*.75),out={};
+  const tests={tp:(r,g,b)=>g>110&&r<90&&b<100,entry:(r,g,b)=>r<45&&g<45&&b<45,sl:(r,g,b)=>r>200&&g>40&&g<90&&b<90};
+  for(const key in tests){
+    const m=new Uint8Array(W*H);
+    for(let X=x0;X<W;X++){let run=0,max=0;
+      for(let Y=0;Y<H;Y++){const i=(Y*W+X)*4;if(tests[key](p[i],p[i+1],p[i+2])){m[Y*W+X]=1;if(++run>max)max=run;}else run=0;}
+      if(max>80)for(let Y=0;Y<H;Y++)m[Y*W+X]=0;}
+    const seen=new Uint8Array(W*H);out[key]=[];
+    for(let s=0;s<m.length;s++){
+      if(!m[s]||seen[s])continue;
+      const st=[s],px=[];seen[s]=1;let a=W,b=0,t=H,u=0;
+      while(st.length){const q=st.pop(),X=q%W,Y=(q-X)/W;px.push(q);a=Math.min(a,X);b=Math.max(b,X);t=Math.min(t,Y);u=Math.max(u,Y);
+        for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const nx=X+dx,ny=Y+dy,n=ny*W+nx;if(nx>=0&&nx<W&&ny>=0&&ny<H&&m[n]&&!seen[n]){seen[n]=1;st.push(n);}}}
+      const w=b-a+1,h=u-t+1;if(w<35||w>240||h<10||h>60||px.length<w*h*.45)continue;
+      const row=new Array(h).fill(0);px.forEach(q=>row[Math.floor(q/W)-t]++);
+      const full=row.map((n,i)=>n>w*.6?i:-1).filter(i=>i>=0);if(!full.length)continue;
+      const top=t+full[0],th=full[full.length-1]-full[0]+1,k=5,pad=30;
+      const tc=document.createElement('canvas');tc.width=w*k+pad*2;tc.height=th*k+pad*2;const tx=tc.getContext('2d',{willReadFrequently:true});
+      tx.fillStyle='#fff';tx.fillRect(0,0,tc.width,tc.height);tx.imageSmoothingQuality='high';tx.drawImage(c,a,top,w,th,pad,pad,w*k,th*k);
+      const id=tx.getImageData(pad,pad,w*k,th*k),q=id.data;
+      for(let i=0;i<q.length;i+=4){const v=.299*q[i]+.587*q[i+1]+.114*q[i+2]>185?0:255;q[i]=q[i+1]=q[i+2]=v;}
+      tx.putImageData(id,pad,pad);out[key].push(tc);
+    }
+  }
+  return out;
+}
+async function ocrTags(w,img,crop){
+  const tags=findTags(img,crop);
+  if(!tags.entry.length||!tags.tp.length||!tags.sl.length)return null;
+  const v={entry:[],tp:[],sl:[]};
+  await w.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:'0123456789.,'});
+  try{
+    for(const key in v)for(const tc of tags[key].slice(0,4)){
+      const {data}=await w.recognize(tc),s=data.text.replace(/[,\s]/g,'').replace(/^\.+|\.+$/g,'');
+      if(/^\d{2,6}\.\d{1,5}$/.test(s))v[key].push(parseFloat(s));
+    }
+  }finally{await w.setParameters({tessedit_pageseg_mode:'11',tessedit_char_whitelist:''});}
+  const near=(a,b)=>Math.abs(a-b)/b<=.05,ok=[];
+  v.entry.forEach(e=>v.sl.forEach(s=>v.tp.forEach(t=>{if(near(s,e)&&near(t,e)&&(s-e)*(t-e)<0)ok.push([e,s,t]);})));
+  if(ok.length!==1)return null; /* none, or more than one possible match: do not guess */
+  const [entry,sl,tp]=ok[0];
+  return{entry,sl,tp,qty:0,guessed:false,tags:true,cand:[sl,entry,tp],score:3,raw:'Colour tags: entry '+entry+', stop '+sl+', target '+tp};
+}
+async function ocrRead(img,crop,side,setStatus){
+  _ocrLog=m=>{const s=m.status||'';if(s==='recognizing text')setStatus('Reading… '+Math.round((m.progress||0)*100)+'%');else if(/load|initiali/i.test(s))setStatus('Loading the reader (first time only, needs internet)…');};
+  const w=await getOCRWorker();let best=null;
+  const tagged=await ocrTags(w,img,crop);if(tagged)return tagged;
+  for(const opp of [false,true]){
+    const {data}=await w.recognize(ocrCanvas(img,crop,opp));
+    const r=ocrParse(data.text,side);r.raw=data.text;
+    if(!best||r.score>best.score)best=r;
+    if(best.entry&&best.sl&&best.tp)break;
+  }
+  return best;
+}
+function openOCRReader(items,getSide,onApply){
+  const usable=items.map((it,i)=>({it,i})).filter(o=>o.it.src);
+  if(!usable.length){toast('Add a chart screenshot first (Ctrl+V)');return;}
+  const d=dialog('Read trade from screenshot',`<div class="muted" style="font-size:.9rem;line-height:1.5">Drag a box around the order panel or the price labels (entry / SL / TP). A tight box reads far better than the whole chart. You check the numbers before they are used.</div>
+    ${usable.length>1?`<div class="field" style="max-width:16rem"><label>Screenshot</label><select id="ocPick">${usable.map((o,n)=>`<option value="${n}">Screenshot ${o.i+1}</option>`).join('')}</select></div>`:''}
+    <div style="border:1px solid var(--line2);border-radius:6px;background:var(--input)"><canvas id="ocCv" style="display:block;width:100%;cursor:crosshair;touch-action:none"></canvas></div>
+    <div style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:center"><button type="button" class="btn primary" id="ocArea" disabled>Read selected box</button><button type="button" class="btn" id="ocAll" disabled>Read whole image</button><span class="muted" id="ocSt" style="font-size:.88rem"></span></div>
+    <div id="ocOut" hidden style="display:none;flex-direction:column;gap:.7rem">
+      <div class="grid4"><div class="field"><label>Entry</label><input type="number" step="any" id="ro_entry"></div><div class="field"><label>Stop loss</label><input type="number" step="any" id="ro_sl"></div><div class="field"><label>Take profit</label><input type="number" step="any" id="ro_tp"></div><div class="field"><label>Contracts</label><input type="number" step="1" min="1" id="ro_qty"></div></div>
+      <div id="ocNote" class="muted" style="font-size:.88rem"></div>
+      <div id="ocChips" style="display:flex;gap:.4rem;flex-wrap:wrap"></div>
+      <details><summary class="muted" style="cursor:pointer;font-size:.88rem">What the reader saw</summary><pre id="ocRaw" style="white-space:pre-wrap;font-size:.8rem;max-height:10rem;overflow:auto;margin:.4rem 0 0"></pre></details>
+    </div>`,
+    {size:'lg',foot:`<button type="button" class="btn" data-cl>Cancel</button><button type="button" class="btn primary" id="ocUse" disabled>Use these values</button>`});
+  $('[data-cl]',d.el).onclick=d.close;
+  let img=null,sel=null,drag=null,k=1,focusEl=null;
+  const cv=$('#ocCv',d.el),cx=cv.getContext('2d'),B=id=>$('#'+id,d.el);
+  const accent=(getComputedStyle(document.documentElement).getPropertyValue('--accent')||'').trim()||'#22c55e';
+  const hasSel=()=>!!(sel&&sel.w>8&&sel.h>8);
+  const sync=()=>{B('ocUse').disabled=!['ro_entry','ro_sl','ro_tp','ro_qty'].some(id=>num(B(id).value)>0);};
+  ['ro_entry','ro_sl','ro_tp','ro_qty'].forEach(id=>B(id).addEventListener('input',sync));
+  const draw=()=>{
+    cx.clearRect(0,0,cv.width,cv.height);cx.drawImage(img,0,0,cv.width,cv.height);
+    if(sel&&sel.w>3&&sel.h>3){cx.fillStyle='rgba(0,0,0,.55)';cx.fillRect(0,0,cv.width,sel.y);cx.fillRect(0,sel.y+sel.h,cv.width,cv.height-sel.y-sel.h);cx.fillRect(0,sel.y,sel.x,sel.h);cx.fillRect(sel.x+sel.w,sel.y,cv.width-sel.x-sel.w,sel.h);cx.strokeStyle=accent;cx.lineWidth=Math.max(2,cv.width/400);cx.strokeRect(sel.x,sel.y,sel.w,sel.h);}
+  };
+  const load=src=>{const im=new Image();im.onload=()=>{img=im;const w=Math.min(im.naturalWidth,1100);cv.width=w;cv.height=Math.round(im.naturalHeight*w/im.naturalWidth);k=im.naturalWidth/cv.width;sel=null;draw();B('ocAll').disabled=false;B('ocArea').disabled=true;run(null);};im.onerror=()=>toast('Could not open that image');im.src=src;};
+  const pt=e=>{const r=cv.getBoundingClientRect();return{x:Math.max(0,Math.min(cv.width,(e.clientX-r.left)*cv.width/r.width)),y:Math.max(0,Math.min(cv.height,(e.clientY-r.top)*cv.height/r.height))};};
+  cv.addEventListener('pointerdown',e=>{if(!img)return;cv.setPointerCapture(e.pointerId);drag=pt(e);sel=null;});
+  cv.addEventListener('pointermove',e=>{if(!drag)return;const p=pt(e);sel={x:Math.min(drag.x,p.x),y:Math.min(drag.y,p.y),w:Math.abs(p.x-drag.x),h:Math.abs(p.y-drag.y)};draw();});
+  const end=()=>{drag=null;B('ocArea').disabled=!hasSel();};
+  cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
+  const pick=$('#ocPick',d.el);if(pick)pick.onchange=()=>load(usable[+pick.value].it.src);
+  load(usable[0].it.src);
+  d.el.addEventListener('focusin',e=>{if(e.target&&/^ro_/.test(e.target.id||''))focusEl=e.target;});
+  const show=r=>{
+    B('ro_entry').value=r.entry||'';B('ro_sl').value=r.sl||'';B('ro_tp').value=r.tp||'';B('ro_qty').value=r.qty||'';
+    const long=r.tags?r.tp>r.entry:getSide()!=='Short';let note=r.tags?'Read from the colour tags: '+(long?'Long':'Short')+'. Please check. ':r.guessed?'No labels found, so prices were matched by their order. Please double-check them. ':'';
+    if(r.entry&&r.sl&&((long&&r.sl>=r.entry)||(!long&&r.sl<=r.entry)))note+='SL looks to be on the wrong side of entry for a '+(long?'Long':'Short')+'. ';
+    if(r.entry&&r.tp&&((long&&r.tp<=r.entry)||(!long&&r.tp>=r.entry)))note+='TP looks to be on the wrong side of entry for a '+(long?'Long':'Short')+'. ';
+    B('ocNote').textContent=note;
+    B('ocChips').innerHTML=r.cand.length?'<span class="muted" style="font-size:.85rem;align-self:center">Other prices seen (tap one, then it fills the box you last clicked):</span>'+r.cand.map(v=>`<button type="button" class="btn sm ghost" data-chip="${v}">${v}</button>`).join(''):'';
+    $$('[data-chip]',d.el).forEach(b=>b.onclick=()=>{const el=focusEl||B('ro_entry');el.value=b.dataset.chip;sync();});
+    B('ocRaw').textContent=r.raw||'(nothing)';
+    const out=B('ocOut');out.hidden=false;out.style.display='flex';sync();
+  };
+  const run=async crop=>{
+    const st=B('ocSt'),b1=B('ocArea'),b2=B('ocAll');b1.disabled=b2.disabled=true;st.textContent='Starting…';
+    try{const r=await ocrRead(img,crop,getSide(),m=>{st.textContent=m;});show(r);st.textContent=r.score?'Done. Check the values below.':(r.cand.length?'No labelled values found. Tap the prices below to fill the boxes, or try a tighter box.':'No numbers found. Try a tighter box around the price labels.');}
+    catch(err){st.textContent='The reader could not start. The first use needs internet to download it.';}
+    b2.disabled=false;b1.disabled=!hasSel();
+  };
+  B('ocArea').onclick=()=>{if(hasSel())run({x:sel.x*k,y:sel.y*k,w:sel.w*k,h:sel.h*k});};
+  B('ocAll').onclick=()=>run(null);
+  B('ocUse').onclick=()=>{onApply({entry:num(B('ro_entry').value),sl:num(B('ro_sl').value),tp:num(B('ro_tp').value),qty:Math.round(num(B('ro_qty').value))});d.close();toast('Values added ✓');};
+}
+
 function delTrade(id){
   const t=state.trades.find(x=>x.id===id);if(!t||!confirm('Delete this trade permanently?'))return;
   state.trades=state.trades.filter(x=>x.id!==id);
